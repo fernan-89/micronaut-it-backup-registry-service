@@ -16,7 +16,7 @@ import com.thinklab.application.usecase.RetrieveBackupPolicyUseCase;
 import com.thinklab.application.usecase.RetrieveBackupRunUseCase;
 import com.thinklab.application.usecase.RetrieveBackupRunsUseCase;
 import com.thinklab.application.usecase.RetrievePromisesUseCase;
-import com.thinklab.application.dto.response.PromiseResponse;
+import com.thinklab.kit.promises.PromiseResponse;
 import com.thinklab.application.usecase.UpdateBackupPolicyUseCase;
 import com.thinklab.domain.model.BackupPolicy.PolicyStatus;
 import com.thinklab.domain.model.BackupPolicy.Protection;

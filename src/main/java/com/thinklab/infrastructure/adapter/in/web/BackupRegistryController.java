@@ -5,7 +5,7 @@ import com.thinklab.application.dto.request.ReportBackupRunRequest;
 import com.thinklab.application.dto.request.UpdateBackupPolicyRequest;
 import com.thinklab.application.dto.response.AuditEntryResponse;
 import com.thinklab.application.dto.response.BackupPolicyResponse;
-import com.thinklab.application.dto.response.PromiseResponse;
+import com.thinklab.kit.promises.PromiseResponse;
 import com.thinklab.application.dto.response.BackupRunResponse;
 import com.thinklab.application.usecase.ControlBackupPolicyUseCase;
 import com.thinklab.application.usecase.InitiateBackupPolicyUseCase;

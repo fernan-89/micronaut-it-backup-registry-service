@@ -1,5 +1,6 @@
 package com.thinklab.domain.model;
 
+import com.thinklab.kit.promises.Promise;
 import com.thinklab.domain.exception.InvalidBackupPolicyStatusException;
 import com.thinklab.domain.model.BackupPolicy.Assessment;
 import com.thinklab.domain.model.BackupPolicy.PolicyStatus;

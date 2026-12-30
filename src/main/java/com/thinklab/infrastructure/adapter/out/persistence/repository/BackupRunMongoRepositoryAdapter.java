@@ -1,22 +1,16 @@
 package com.thinklab.infrastructure.adapter.out.persistence.repository;
 
-import com.mongodb.ConnectionString;
-import com.mongodb.MongoClientSettings;
-import com.mongodb.MongoWriteException;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Sorts;
-import com.mongodb.reactivestreams.client.MongoClient;
 import com.mongodb.reactivestreams.client.MongoCollection;
 import com.thinklab.domain.model.BackupRun;
 import com.thinklab.domain.model.BackupRun.RunKind;
 import com.thinklab.domain.repository.BackupRunRepository;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.BackupRunDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.BackupRunDocument.BackupRunPersistenceMapper;
-import io.micronaut.context.annotation.Property;
+import com.thinklab.kit.data.MongoFailures;
+import com.thinklab.kit.data.ServiceDatabase;
 import jakarta.inject.Singleton;
-import org.bson.codecs.configuration.CodecRegistries;
-import org.bson.codecs.configuration.CodecRegistry;
-import org.bson.codecs.pojo.PojoCodecProvider;
 import org.bson.conversions.Bson;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -24,7 +18,6 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -39,31 +32,21 @@ public class BackupRunMongoRepositoryAdapter implements BackupRunRepository {
     private static final String FIELD_ID = "_id";
     private static final String FIELD_ORGANISATION = "organisationId";
 
-    private static final CodecRegistry POJO_CODEC_REGISTRY = CodecRegistries.fromRegistries(
-            MongoClientSettings.getDefaultCodecRegistry(),
-            CodecRegistries.fromProviders(PojoCodecProvider.builder().automatic(true).build())
-    );
+    private final ServiceDatabase database;
 
-    private final MongoClient mongoClient;
-    private final String database;
-
-    public BackupRunMongoRepositoryAdapter(MongoClient mongoClient, @Property(name = "mongodb.uri") String mongoUri) {
-        this.mongoClient = mongoClient;
-        String configured = new ConnectionString(Objects.requireNonNull(mongoUri, "mongodb.uri cannot be null.")).getDatabase();
-        this.database = configured != null ? configured : BackupPolicyMongoRepositoryAdapter.DEFAULT_DATABASE;
+    public BackupRunMongoRepositoryAdapter(ServiceDatabase database) {
+        this.database = database;
     }
 
     private MongoCollection<BackupRunDocument> getCollection() {
-        return mongoClient.getDatabase(database).getCollection(COLLECTION_NAME, BackupRunDocument.class).withCodecRegistry(POJO_CODEC_REGISTRY);
+        return database.collection(COLLECTION_NAME, BackupRunDocument.class);
     }
 
     @Override
     public Mono<Stored> create(BackupRun run) {
         return Mono.from(getCollection().insertOne(BackupRunPersistenceMapper.toDocument(run)))
                 .map(result -> new Stored(run, true))
-                .onErrorResume(MongoWriteException.class, error -> error.getError().getCode() == BackupPolicyMongoRepositoryAdapter.DUPLICATE_KEY
-                        ? findByNaturalKey(run.getOrganisationId(), run.getPolicyId(), run.getKind(), run.getStartedAt()).map(existing -> new Stored(existing, false))
-                        : Mono.error(error));
+                .onErrorResume(MongoFailures::isDuplicateKey, error -> findByNaturalKey(run.getOrganisationId(), run.getPolicyId(), run.getKind(), run.getStartedAt()).map(existing -> new Stored(existing, false)));
     }
 
     @Override

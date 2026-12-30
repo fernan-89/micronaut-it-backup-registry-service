@@ -19,6 +19,7 @@ import com.thinklab.domain.model.BackupRun.Outcome;
 import com.thinklab.domain.model.BackupRun.RunKind;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.BackupPolicyDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.BackupPolicyDocument.BackupPolicyPersistenceMapper;
+import com.thinklab.kit.data.ServiceDatabase;
 import org.bson.BsonDocument;
 import org.bson.BsonObjectId;
 import org.bson.conversions.Bson;
@@ -64,7 +65,6 @@ class BackupPolicyMongoAdapterTest {
         MongoDatabase database = mock(MongoDatabase.class);
         collection = mock(MongoCollection.class);
         when(client.getDatabase("bkp_test")).thenReturn(database);
-        when(client.getDatabase("thinklab_it_backup_registry_db")).thenReturn(database);
         when(database.getCollection("backup_policies", BackupPolicyDocument.class)).thenReturn(collection);
         when(collection.withCodecRegistry(any())).thenReturn(collection);
     }
@@ -153,7 +153,7 @@ class BackupPolicyMongoAdapterTest {
         BackupPolicy policy = policy();
         when(collection.insertOne(any(BackupPolicyDocument.class))).thenReturn(Mono.just(InsertOneResult.acknowledged(new BsonObjectId(new ObjectId()))));
         finds(policy);
-        BackupPolicyMongoRepositoryAdapter adapter = new BackupPolicyMongoRepositoryAdapter(client, URI);
+        BackupPolicyMongoRepositoryAdapter adapter = new BackupPolicyMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.create(policy)).expectNext(policy).verifyComplete();
         StepVerifier.create(adapter.findById(policy.getId(), org)).assertNext(found -> assertEquals(policy.getId(), found.getId())).verifyComplete();
@@ -165,18 +165,17 @@ class BackupPolicyMongoAdapterTest {
     }
 
     @Test
-    @DisplayName("a duplicate name is a 409 of the domain, on create or on a rename; any other write error passes through; the URI may omit the database")
+    @DisplayName("a duplicate name is a 409 of the domain, on create or on a rename; any other write error passes through")
     void duplicates() {
         BackupPolicy policy = policy();
         when(collection.insertOne(any(BackupPolicyDocument.class))).thenReturn(Mono.error(writeError(11000))).thenReturn(Mono.error(writeError(1)));
         when(collection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(Mono.error(writeError(11000))).thenReturn(Mono.error(writeError(2)));
-        BackupPolicyMongoRepositoryAdapter adapter = new BackupPolicyMongoRepositoryAdapter(client, "mongodb://localhost:27017");
+        BackupPolicyMongoRepositoryAdapter adapter = new BackupPolicyMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.create(policy)).expectError(DuplicateBackupPolicyException.class).verify();
         StepVerifier.create(adapter.create(policy)).expectError(MongoWriteException.class).verify();
         StepVerifier.create(adapter.save(policy, PolicyStatus.ACTIVE, policy.getAuditTrail().get(1))).expectError(DuplicateBackupPolicyException.class).verify();
         StepVerifier.create(adapter.save(policy, PolicyStatus.ACTIVE, policy.getAuditTrail().get(1))).expectError(MongoWriteException.class).verify();
-        assertThrows(NullPointerException.class, () -> new BackupPolicyMongoRepositoryAdapter(client, null));
     }
 
     @Test
@@ -186,7 +185,7 @@ class BackupPolicyMongoAdapterTest {
         when(collection.updateOne(any(Bson.class), any(Bson.class)))
                 .thenReturn(Mono.just(UpdateResult.acknowledged(1, 1L, null)))
                 .thenReturn(Mono.just(UpdateResult.acknowledged(0, 0L, null)));
-        BackupPolicyMongoRepositoryAdapter adapter = new BackupPolicyMongoRepositoryAdapter(client, URI);
+        BackupPolicyMongoRepositoryAdapter adapter = new BackupPolicyMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.save(policy, PolicyStatus.ACTIVE, policy.getAuditTrail().get(1))).verifyComplete();
         StepVerifier.create(adapter.save(policy, PolicyStatus.ACTIVE, policy.getAuditTrail().get(1))).expectError(InvalidBackupPolicyStatusException.class).verify();
@@ -202,7 +201,7 @@ class BackupPolicyMongoAdapterTest {
     @DisplayName("a successful backup moves the last run and the last success forward; a failed one only the last run")
     void recordBackups() {
         when(collection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(Mono.just(UpdateResult.acknowledged(1, 1L, null)));
-        BackupPolicyMongoRepositoryAdapter adapter = new BackupPolicyMongoRepositoryAdapter(client, URI);
+        BackupPolicyMongoRepositoryAdapter adapter = new BackupPolicyMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.recordRun(UUID.randomUUID(), org, run(RunKind.BACKUP, Outcome.SUCCEEDED))).verifyComplete();
         StepVerifier.create(adapter.recordRun(UUID.randomUUID(), org, run(RunKind.BACKUP, Outcome.FAILED))).verifyComplete();
@@ -218,7 +217,7 @@ class BackupPolicyMongoAdapterTest {
     @DisplayName("a successful restore test also records itself, only when newer; a failed one only moves the last run")
     void recordRestoreTests() {
         when(collection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(Mono.just(UpdateResult.acknowledged(1, 1L, null)));
-        BackupPolicyMongoRepositoryAdapter adapter = new BackupPolicyMongoRepositoryAdapter(client, URI);
+        BackupPolicyMongoRepositoryAdapter adapter = new BackupPolicyMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.recordRun(UUID.randomUUID(), org, run(RunKind.RESTORE_TEST, Outcome.SUCCEEDED))).verifyComplete();
 

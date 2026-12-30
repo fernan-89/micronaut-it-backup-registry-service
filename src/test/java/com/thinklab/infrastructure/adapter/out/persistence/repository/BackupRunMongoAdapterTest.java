@@ -15,6 +15,7 @@ import com.thinklab.domain.model.BackupRun.RunKind;
 import com.thinklab.domain.repository.BackupRunRepository.Filter;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.BackupRunDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.BackupRunDocument.BackupRunPersistenceMapper;
+import com.thinklab.kit.data.ServiceDatabase;
 import org.bson.BsonDocument;
 import org.bson.BsonObjectId;
 import org.bson.conversions.Bson;
@@ -60,7 +61,6 @@ class BackupRunMongoAdapterTest {
         MongoDatabase database = mock(MongoDatabase.class);
         collection = mock(MongoCollection.class);
         when(client.getDatabase("bkp_test")).thenReturn(database);
-        when(client.getDatabase("thinklab_it_backup_registry_db")).thenReturn(database);
         when(database.getCollection("backup_runs", BackupRunDocument.class)).thenReturn(collection);
         when(collection.withCodecRegistry(any())).thenReturn(collection);
     }
@@ -128,12 +128,11 @@ class BackupRunMongoAdapterTest {
         BackupRun run = run(Outcome.SUCCEEDED);
         when(collection.insertOne(any(BackupRunDocument.class))).thenReturn(Mono.just(InsertOneResult.acknowledged(new BsonObjectId(new ObjectId()))));
         finds(run);
-        BackupRunMongoRepositoryAdapter adapter = new BackupRunMongoRepositoryAdapter(client, "mongodb://localhost:27017");
+        BackupRunMongoRepositoryAdapter adapter = new BackupRunMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.create(run)).assertNext(stored -> assertTrue(stored.created())).verifyComplete();
         StepVerifier.create(adapter.findById(run.getId(), org)).assertNext(found -> assertEquals(run.getId(), found.getId())).verifyComplete();
         StepVerifier.create(adapter.findByNaturalKey(org, run.getPolicyId(), RunKind.BACKUP, run.getStartedAt())).expectNextCount(1).verifyComplete();
-        assertThrows(NullPointerException.class, () -> new BackupRunMongoRepositoryAdapter(client, null));
     }
 
     @Test
@@ -142,7 +141,7 @@ class BackupRunMongoAdapterTest {
         BackupRun run = run(Outcome.SUCCEEDED);
         when(collection.insertOne(any(BackupRunDocument.class))).thenReturn(Mono.error(writeError(11000))).thenReturn(Mono.error(writeError(1)));
         finds(run);
-        BackupRunMongoRepositoryAdapter adapter = new BackupRunMongoRepositoryAdapter(client, URI);
+        BackupRunMongoRepositoryAdapter adapter = new BackupRunMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.create(run)).assertNext(stored -> {
             assertFalse(stored.created());
@@ -156,7 +155,7 @@ class BackupRunMongoAdapterTest {
     void list() {
         BackupRun run = run(Outcome.SUCCEEDED);
         FindPublisher<BackupRunDocument> publisher = finds(run);
-        BackupRunMongoRepositoryAdapter adapter = new BackupRunMongoRepositoryAdapter(client, URI);
+        BackupRunMongoRepositoryAdapter adapter = new BackupRunMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.findAll(org, new Filter(null, null, null), 5)).expectNextCount(1).verifyComplete();
         StepVerifier.create(adapter.findAll(org, new Filter(run.getPolicyId(), RunKind.BACKUP, Outcome.FAILED), 7)).expectNextCount(1).verifyComplete();
